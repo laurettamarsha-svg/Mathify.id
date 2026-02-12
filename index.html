@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Mathify Ultra - Optimized AI</title>
+    
+    <!-- External Resources -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <style>
+        :root {
+            --primary: #6366f1;
+            --secondary: #a855f7;
+            --accent: #f59e0b;
+            --bg-sunny: #fdfcf0;
+        }
+
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background: var(--bg-sunny);
+            color: #1e293b;
+            min-height: 100vh;
+            margin: 0;
+            overflow-x: hidden;
+        }
+
+        #interactive-mesh {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), rgba(99, 102, 241, 0.15) 0%, transparent 50%);
+        }
+
+        .floating-math {
+            position: absolute;
+            font-weight: 800;
+            color: rgba(99, 102, 241, 0.06);
+            pointer-events: none;
+            z-index: -1;
+            animation: float linear infinite;
+        }
+
+        @keyframes float {
+            from { transform: translateY(110vh) rotate(0deg); }
+            to { transform: translateY(-20vh) rotate(360deg); }
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            border-radius: 2.5rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.08);
+        }
+
+        .avatar-container {
+            width: 130px; height: 130px;
+            margin: -80px auto 20px;
+            position: relative;
+            background: white;
+            border-radius: 50%;
+            padding: 10px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+        }
+        .eye { transition: transform 0.1s ease-out; }
+        .hands { 
+            position: absolute; bottom: 20px; width: 100%; 
+            display: flex; justify-content: space-between; padding: 0 18px;
+            opacity: 0; transform: translateY(15px);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .hands.active { opacity: 1; transform: translateY(0); }
+
+        .streak-fire {
+            background: linear-gradient(135deg, #f59e0b, #ef4444);
+            color: white; padding: 6px 16px; border-radius: 100px;
+            font-weight: 900; display: flex; align-items: center; gap: 6px;
+            box-shadow: 0 10px 20px -5px rgba(245, 158, 11, 0.4);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+        .bottom-nav {
+            position: fixed; bottom: 25px; left: 20px; right: 20px;
+            height: 80px; background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(15px); border-radius: 25px;
+            display: flex; justify-content: space-around; align-items: center;
+            z-index: 100; box-shadow: 0 15px 40px rgba(0,0,0,0.12);
+        }
+
+        .nav-btn {
+            display: flex; flex-direction: column; align-items: center;
+            color: #94a3b8; font-size: 0.75rem; font-weight: 800;
+            transition: all 0.3s ease;
+            background: none; border: none; cursor: pointer;
+        }
+        .nav-btn.active { color: var(--primary); transform: translateY(-5px); }
+
+        .yt-logo-btn {
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            cursor: pointer;
+        }
+        .yt-logo-btn:hover {
+            transform: scale(1.15);
+            filter: drop-shadow(0 0 12px rgba(239, 68, 68, 0.5));
+        }
+
+        .fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+        
+        ::-webkit-scrollbar { width: 0; background: transparent; }
+    </style>
+</head>
+<body onmousemove="handleMouseMove(event)">
+    <div id="interactive-mesh"></div>
+    <div id="bg-elements"></div>
+    <div id="app"></div>
+
+    <script>
+        // API Key configuration (Dibiarkan kosong untuk runtime environment)
+        const apiKey = ""; 
+
+        // Initial Data Structures
+        const MASTER_QUESTIONS = [
+            { diff: 'Mudah', q: 'Berapakah 12 x 5?', options: ['50', '60', '70', '80'], answer: 1 },
+            { diff: 'Mudah', q: 'Jumlah sisi pada kubus adalah...', options: ['4', '6', '8', '12'], answer: 1 },
+            { diff: 'Sedang', q: 'Jika 2x + 5 = 15, maka x = ...', options: ['2', '5', '10', '20'], answer: 1 },
+            { diff: 'Sulit', q: 'Turunan pertama dari f(x) = 2x³?', options: ['6x²', '2x²', '3x²', '6x'], answer: 0 }
+        ];
+
+        const MASTER_MATERIALS = [
+            { id: 'm1', title: 'Teorema Pythagoras', cat: 'Geometri', content: 'Rumus: a² + b² = c².' },
+            { id: 'm2', title: 'Volume Bangun Ruang', cat: 'Geometri', content: 'Kubus: s³, Balok: p×l×t, Tabung: πr²t.' },
+            { id: 'm3', title: 'Aljabar Dasar', cat: 'Aljabar', content: 'Variabel dan Koefisien.' },
+            { id: 'm4', title: 'Trigonometri Dasar', cat: 'Trigonometri', content: 'Sin, Cos, Tan.' },
+            { id: 'm5', title: 'Statistika: Mean & Median', cat: 'Statistika', content: 'Pengolahan data rata-rata.' },
+            { id: 'm6', title: 'Logaritma', cat: 'Aljabar', content: 'Invers Eksponensial.' },
+            { id: 'm7', title: 'Matriks Dasar', cat: 'Aljabar', content: 'Baris dan Kolom.' },
+            { id: 'm8', title: 'Turunan (Derivatif)', cat: 'Kalkulus', content: 'Laju perubahan fungsi.' },
+            { id: 'm9', title: 'Integral Dasar', cat: 'Kalkulus', content: 'Luas di bawah kurva.' },
+            { id: 'm10', title: 'Peluang', cat: 'Statistika', content: 'Probabilitas kejadian.' },
+            { id: 'm11', title: 'Eksponen', cat: 'Aljabar', content: 'Pangkat dan Sifatnya.' },
+            { id: 'm12', title: 'Persamaan Kuadrat', cat: 'Aljabar', content: 'Akar real dan imajiner.' },
+            { id: 'm13', title: 'Aritmatika', cat: 'Aljabar', content: 'Barisan dan deret hitung.' },
+            { id: 'm14', title: 'Geometri Baris', cat: 'Aljabar', content: 'Barisan dan deret ukur.' },
+            { id: 'm15', title: 'Limit Fungsi', cat: 'Kalkulus', content: 'Konsep limit aljabar.' },
+            { id: 'm16', title: 'Lingkaran', cat: 'Geometri', content: 'Persamaan dan garis singgung.' },
+            { id: 'm17', title: 'Vektor', cat: 'Geometri', content: 'Dot & Cross product.' },
+            { id: 'm18', title: 'Transformasi', cat: 'Geometri', content: 'Translasi, Refleksi, Rotasi.' },
+            { id: 'm19', title: 'Fungsi Komposisi', cat: 'Aljabar', content: 'f(g(x)) dan g(f(x)).' },
+            { id: 'm20', title: 'Polinomial', cat: 'Aljabar', content: 'Operasi suku banyak.' },
+            { id: 'm21', title: 'Logika Matematika', cat: 'Logika', content: 'Tabel Kebenaran.' },
+            { id: 'm22', title: 'Irisan Kerucut', cat: 'Geometri', content: 'Hiperbola, Elips, Parabola.' }
+        ];
+
+        const MASTER_VIDEOS = [
+            { id: 'v1', title: 'Trik Cepat Perkalian' },
+            { id: 'v2', title: 'Konsep Dasar Logaritma' },
+            { id: 'v3', title: 'Turunan Mudah' },
+            { id: 'v4', title: 'Rumus Cepat Bangun Ruang' },
+            { id: 'v5', title: 'Strategi SBMPTN Matematika' },
+            { id: 'v6', title: 'Limit Tak Hingga' },
+            { id: 'v7', title: 'Integral Parsial' },
+            { id: 'v8', title: 'Matriks Invers' },
+            { id: 'v9', title: 'Trigonometri Sudut Istimewa' },
+            { id: 'v10', title: 'Barisan Aritmatika' },
+            { id: 'v11', title: 'Persamaan Kuadrat Cepat' },
+            { id: 'v12', title: 'Peluang Kejadian Majemuk' },
+            { id: 'v13', title: 'Vektor Dasar' },
+            { id: 'v14', title: 'Statistika: Modus & Median' },
+            { id: 'v15', title: 'Eksponen Kelas 10' },
+            { id: 'v16', title: 'Transformasi: Rotasi' },
+            { id: 'v17', title: 'Logika: Penarikan Kesimpulan' },
+            { id: 'v18', title: 'Deret Geometri Tak Hingga' },
+            { id: 'v19', title: 'Turunan Rantai' },
+            { id: 'v20', title: 'Irisan Kerucut: Elips' }
+        ];
+
+        // State Management
+        let db = JSON.parse(localStorage.getItem('mathify_vSearchFixed')) || { user: null, streak: 0, xp: 0 };
+        let currentPage = 'login';
+        let quizState = { active: false, pool: [], index: 0, score: 0, answered: false };
+
+        function save(update = true) {
+            localStorage.setItem('mathify_vSearchFixed', JSON.stringify(db));
+            if(update) render();
+        }
+
+        // UI Helpers
+        function handleMouseMove(e) {
+            document.body.style.setProperty('--x', e.clientX + 'px');
+            document.body.style.setProperty('--y', e.clientY + 'px');
+        }
+
+        // Voice Engine
+        async function speak(text) {
+            if (!apiKey) return;
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text }] }],
+                        generationConfig: {
+                            responseModalities: ["AUDIO"],
+                            speechConfig: {
+                                voiceConfig: {
+                                    prebuiltVoiceConfig: { voiceName: "Kore" }
+                                }
+                            }
+                        }
+                    })
+                });
+
+                const result = await response.json();
+                const audioData = result.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+                
+                if (audioData) {
+                    const blob = pcmToWav(audioData.data, 24000);
+                    const url = URL.createObjectURL(blob);
+                    const audio = new Audio(url);
+                    await audio.play();
+                }
+            } catch (error) {
+                console.error("TTS Error:", error);
+            }
+        }
+
+        function pcmToWav(base64, sampleRate) {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            const wavHeader = new ArrayBuffer(44);
+            const view = new DataView(wavHeader);
+            view.setUint32(0, 0x52494646, false); 
+            view.setUint32(4, 36 + len, true);
+            view.setUint32(8, 0x57415645, false); 
+            view.setUint32(12, 0x666d7420, false); 
+            view.setUint16(20, 1, true); 
+            view.setUint16(22, 1, true); 
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true); 
+            view.setUint16(32, 2, true); 
+            view.setUint16(34, 16, true); 
+            view.setUint32(36, 0x64617461, false); 
+            view.setUint32(40, len, true);
+            return new Blob([wavHeader, bytes], { type: 'audio/wav' });
+        }
+
+        // Main Router
+        function render() {
+            const app = document.getElementById('app');
+            app.innerHTML = '';
+            if(!db.user) renderLogin(app); else renderShell(app);
+        }
+
+        // Components
+        function renderLogin(app) {
+            app.innerHTML = `
+                <div class="flex items-center justify-center min-h-screen p-6">
+                    <div class="glass-card w-full max-w-md p-10 pt-16 fade-in text-center mt-16 border-t-8 border-indigo-500">
+                        <div class="avatar-container">
+                            <svg class="w-full h-full" viewBox="0 0 100 100">
+                                <circle cx="50" cy="50" r="45" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
+                                <circle class="eye" cx="35" cy="45" r="5" fill="#1e293b"/>
+                                <circle class="eye" cx="65" cy="45" r="5" fill="#1e293b"/>
+                                <path d="M35 70 Q50 85 65 70" fill="none" stroke="#6366f1" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
+                            <div id="hands" class="hands"><div class="w-8 h-8 bg-slate-200 rounded-full border-4 border-white"></div><div class="w-8 h-8 bg-slate-200 rounded-full border-4 border-white"></div></div>
+                        </div>
+                        <h1 class="text-3xl font-black mb-1">Mathify Ultra</h1>
+                        <p class="text-slate-400 text-xs font-black uppercase tracking-widest mb-8">Personal LMS System</p>
+                        <form onsubmit="doLogin(event)" class="space-y-4 text-left">
+                            <input type="text" id="ln" oninput="look(event)" class="w-full px-6 py-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none focus:border-indigo-400 font-bold" placeholder="Username" required>
+                            <input type="password" onfocus="hE(true)" onblur="hE(false)" class="w-full px-6 py-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none focus:border-indigo-400 font-bold" placeholder="Password" required>
+                            <button type="submit" class="w-full bg-indigo-500 text-white py-4 rounded-2xl font-black shadow-lg hover:scale-105 transition-transform">MASUK</button>
+                        </form>
+                    </div>
+                </div>
+            `;
+        }
+
+        function look(e) { 
+            const eyes = document.querySelectorAll('.eye'); 
+            const m = Math.min(e.target.value.length*0.5, 6)-3; 
+            eyes.forEach(eye => eye.style.transform = `translateX(${m}px)`); 
+        }
+
+        function hE(h) { 
+            const hs = document.getElementById('hands'); 
+            const es = document.querySelectorAll('.eye'); 
+            if(h){
+                hs.classList.add('active'); 
+                es.forEach(e=>e.style.opacity='0');
+            }else{
+                hs.classList.remove('active'); 
+                es.forEach(e=>e.style.opacity='1');
+            } 
+        }
+
+        function doLogin(e) { 
+            e.preventDefault(); 
+            db.user = document.getElementById('ln').value; 
+            save(); 
+            if(window.confetti) confetti(); 
+            speak(`Selamat datang ${db.user}, mari mulai belajar matematika hari ini.`); 
+        }
+
+        function renderShell(app) {
+            app.innerHTML = `
+                <nav class="bottom-nav">
+                    <button onclick="currentPage='home';render()" class="nav-btn ${currentPage==='home'?'active':''}"><i class="fas fa-home"></i><span>Home</span></button>
+                    <button onclick="currentPage='materi';render()" class="nav-btn ${currentPage==='materi'?'active':''}"><i class="fas fa-book"></i><span>Materi</span></button>
+                    <button onclick="currentPage='video';render()" class="nav-btn ${currentPage==='video'?'active':''}"><i class="fas fa-play"></i><span>Video</span></button>
+                    <button onclick="currentPage='ai';render()" class="nav-btn ${currentPage==='ai'?'active':''}"><i class="fas fa-robot"></i><span>AI</span></button>
+                    <button onclick="db.user=null;save()" class="nav-btn text-red-300"><i class="fas fa-power-off"></i><span>Out</span></button>
+                </nav>
+                <main class="max-w-2xl mx-auto p-6 pb-32">
+                    <div id="view" class="fade-in"></div>
+                </main>
+            `;
+            const v = document.getElementById('view');
+            if(quizState.active) renderQuiz(v);
+            else if(currentPage === 'home') renderHome(v);
+            else if(currentPage === 'materi') renderMateri(v);
+            else if(currentPage === 'video') renderVideo(v);
+            else if(currentPage === 'ai') renderAI(v);
+        }
+
+        function renderHome(v) {
+            v.innerHTML = `
+                <div class="flex justify-between items-center mb-8">
+                    <div><h2 class="text-2xl font-black">Halo, ${db.user}!</h2><p class="text-xs font-black text-slate-400 uppercase tracking-tighter">Level Novice • XP: ${db.xp}</p></div>
+                    <div class="streak-fire"><i class="fas fa-fire"></i> ${db.streak}</div>
+                </div>
+                <div class="grid gap-4">
+                    ${['Mudah', 'Sedang', 'Sulit'].map(l => `
+                        <div onclick="startQuiz('${l}')" class="glass-card p-6 flex items-center justify-between cursor-pointer hover:bg-white transition-all group">
+                            <div class="flex items-center gap-4">
+                                <div class="w-12 h-12 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-500 font-black group-hover:bg-indigo-500 group-hover:text-white transition-colors">${l[0]}</div>
+                                <div><h4 class="font-black">${l}</h4><p class="text-[10px] font-black text-slate-400">TANTANGAN</p></div>
+                            </div>
+                            <i class="fas fa-arrow-right text-slate-200 group-hover:text-indigo-400 group-hover:translate-x-1 transition-all"></i>
+                        </div>`).join('')}
+                </div>
+            `;
+        }
+
+        function renderMateri(v) {
+            v.innerHTML = `<h2 class="text-2xl font-black mb-6">Materi Belajar (${MASTER_MATERIALS.length})</h2><div class="space-y-4">
+                ${MASTER_MATERIALS.map(m => `<details class="glass-card group"><summary class="p-6 cursor-pointer font-black list-none flex justify-between items-center"><span>${m.title}</span><i class="fas fa-chevron-down text-xs group-open:rotate-180 transition-transform"></i></summary><div class="px-6 pb-6 pt-2 border-t font-medium text-slate-600">${m.content}</div></details>`).join('')}
+            </div>`;
+        }
+
+        function renderVideo(v) {
+            v.innerHTML = `
+                <h2 class="text-2xl font-black mb-6">Video Tutorial (${MASTER_VIDEOS.length})</h2>
+                <div class="grid gap-4">
+                    ${MASTER_VIDEOS.map(vid => `
+                        <div class="glass-card p-6 flex items-center justify-between">
+                            <div class="flex items-center gap-4">
+                                <div class="w-12 h-12 bg-red-50 rounded-2xl flex items-center justify-center text-red-500">
+                                    <i class="fas fa-play text-xl"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-slate-800 leading-tight">${vid.title}</h4>
+                                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-wider">Cari di YouTube</p>
+                                </div>
+                            </div>
+                            <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(vid.title + ' matematika')}" target="_blank" title="Buka YouTube" class="yt-logo-btn">
+                                <svg width="52" height="52" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z" fill="#FF0000"/>
+                                    <path d="m9.66 15.15 5.72-3.4-5.72-3.4v6.8z" fill="#fff"/>
+                                </svg>
+                            </a>
+                        </div>
+                    `).join('')}
+                </div>`;
+        }
+
+        function renderAI(v) {
+            v.innerHTML = `
+                <div class="flex flex-col h-[60vh]">
+                    <div id="chat" class="flex-1 bg-white/60 rounded-3xl p-5 overflow-y-auto mb-4 border space-y-4 shadow-inner">
+                        <div class="bg-indigo-100 p-4 rounded-2xl rounded-tl-none text-sm font-bold text-indigo-800 max-w-[85%]">Tanyakan soal matematika apa saja!</div>
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="aim" class="flex-1 px-6 py-4 rounded-2xl bg-white border-2 outline-none font-bold text-sm focus:border-indigo-400" placeholder="Ketik soal...">
+                        <button onclick="ask()" class="w-14 h-14 bg-indigo-500 text-white rounded-2xl flex items-center justify-center shadow-lg active:scale-95 transition-transform"><i class="fas fa-paper-plane"></i></button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // AI Engine
+        async function ask() {
+            const i = document.getElementById('aim'); 
+            const w = document.getElementById('chat'); 
+            const q = i.value.trim(); 
+            if(!q) return;
+
+            w.innerHTML += `<div class="flex justify-end"><div class="bg-indigo-500 text-white p-4 rounded-2xl rounded-tr-none text-sm font-bold max-w-[85%]">${q}</div></div>`;
+            i.value = ''; 
+            w.scrollTop = w.scrollHeight;
+
+            const lid = 'l-' + Date.now();
+            w.innerHTML += `<div id="${lid}" class="flex justify-start"><div class="bg-white p-4 rounded-2xl rounded-tl-none text-sm font-bold text-slate-400 animate-pulse">Berpikir...</div></div>`;
+            
+            try {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST', 
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        contents: [{ parts: [{ text: q }] }], 
+                        systemInstruction: { 
+                            parts: [{ text: "Anda adalah asisten matematika profesional. Jawablah soal dengan bahasa Indonesia yang sopan, jelas, dan akurat. Jangan gunakan karakter dekoratif berlebihan seperti bintang (*), tanda pagar (#), atau kata-kata pembuka/penutup yang tidak relevan. Langsung berikan langkah penyelesaian dan jawaban akhir." }] 
+                        } 
+                    })
+                });
+                const d = await res.json();
+                const loadingEl = document.getElementById(lid);
+                if(loadingEl) loadingEl.remove();
+
+                let a = d.candidates?.[0]?.content?.parts?.[0]?.text || "Maaf, terjadi kendala. Silakan coba lagi.";
+                
+                // Cleanup junk characters for cleaner output
+                a = a.replace(/\*\*|__|#|`|>/g, ''); 
+                
+                w.innerHTML += `<div class="flex justify-start fade-in"><div class="bg-white p-4 rounded-2xl rounded-tl-none text-sm font-bold text-slate-700 max-w-[85%] border shadow-sm whitespace-pre-wrap">${a}</div></div>`;
+                w.scrollTop = w.scrollHeight;
+                speak(a.substring(0, 150)); 
+            } catch(e) { 
+                const loadingEl = document.getElementById(lid);
+                if(loadingEl) loadingEl.remove();
+                w.innerHTML += `<div class="flex justify-start"><div class="bg-red-50 text-red-500 p-4 rounded-2xl text-xs font-bold">Koneksi gagal. Periksa koneksi internet Anda.</div></div>`;
+            }
+        }
+
+        // Quiz Logic
+        function startQuiz(l) {
+            const p = MASTER_QUESTIONS.filter(q => q.diff === l);
+            quizState = { active: true, pool: p.sort(() => 0.5-Math.random()).slice(0, 5), index: 0, score: 0, answered: false };
+            render();
+        }
+
+        function renderQuiz(v) {
+            if(quizState.index >= quizState.pool.length) { renderRes(v); return; }
+            const q = quizState.pool[quizState.index];
+            v.innerHTML = `
+                <div class="flex justify-between items-center mb-6 px-2">
+                    <span class="text-xs font-black text-indigo-500 uppercase tracking-widest">Tantangan ${quizState.index+1} / 5</span>
+                </div>
+                <div class="glass-card p-8 bg-white border-b-8 border-indigo-200">
+                    <h2 class="text-xl font-black mb-10 leading-relaxed">${q.q}</h2>
+                    <div class="grid gap-3">
+                        ${q.options.map((o, i) => `<button onclick="check(${i})" class="qb w-full text-left p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold hover:border-indigo-200 transition-all">${o}</button>`).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function check(i) {
+            if(quizState.answered) return; 
+            quizState.answered = true;
+            
+            const q = quizState.pool[quizState.index]; 
+            const bs = document.querySelectorAll('.qb');
+            
+            if(i === q.answer) { 
+                quizState.score++; 
+                bs[i].classList.add('bg-green-100', 'border-green-500', 'text-green-700'); 
+            } else { 
+                bs[i].classList.add('bg-red-100', 'border-red-500', 'text-red-700'); 
+                bs[q.answer].classList.add('bg-green-50', 'border-green-300');
+            }
+            
+            setTimeout(() => { 
+                quizState.index++; 
+                quizState.answered = false; 
+                render(); 
+            }, 1200);
+        }
+
+        function renderRes(v) {
+            const s = (quizState.score/5)*100;
+            if(s >= 60) { 
+                db.streak++; 
+                db.xp += s; 
+                confetti(); 
+            }
+            v.innerHTML = `
+                <div class="text-center py-10 fade-in">
+                    <div class="w-32 h-32 bg-indigo-500 text-white rounded-full flex items-center justify-center text-4xl font-black mx-auto mb-8 shadow-2xl border-4 border-white">${s}</div>
+                    <h3 class="text-xl font-black mb-2">${s >= 60 ? 'Luar Biasa!' : 'Tetap Semangat!'}</h3>
+                    <p class="text-slate-400 font-bold mb-8">Kamu menjawab ${quizState.score} soal dengan benar.</p>
+                    <button onclick="quizState.active=false;save()" class="bg-indigo-500 text-white px-12 py-4 rounded-2xl font-black uppercase shadow-lg hover:bg-indigo-600 transition-colors">KEMBALI KE HOME</button>
+                </div>
+            `;
+            speak(`Skor akhir kamu adalah ${s}. ${s >= 60 ? 'Bagus sekali!' : 'Ayo coba lagi!'}`);
+        }
+
+        // Background effects
+        function initBG() {
+            const bg = document.getElementById('bg-elements'); 
+            bg.innerHTML = '';
+            const symbols = ['π', '√', 'Σ', '∫', 'Δ', '∞'];
+            symbols.forEach((sym) => {
+                for(let j=0; j<3; j++) {
+                    const el = document.createElement('div'); 
+                    el.className = 'floating-math'; 
+                    el.innerText = sym;
+                    el.style.left = Math.random()*90+'vw'; 
+                    el.style.animationDuration = (15+Math.random()*20)+'s';
+                    el.style.top = Math.random()*100+'vh';
+                    el.style.fontSize = (20 + Math.random()*40)+'px';
+                    bg.appendChild(el);
+                }
+            });
+        }
+
+        // Initializer
+        window.onload = () => { 
+            initBG(); 
+            render(); 
+        };
+    </script>
+</body>
+</html>
